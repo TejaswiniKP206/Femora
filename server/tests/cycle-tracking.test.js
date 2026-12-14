@@ -24,6 +24,31 @@ async function seedRegularCycles(c) {
   }
 }
 
+describe('period-day toggle API', () => {
+  it('extends adjacent days and splits a period when a middle day is unmarked', async () => {
+    const { c } = await signUp();
+    const dates = [isoDaysAgo(4), isoDaysAgo(3), isoDaysAgo(2)];
+    for (const date of dates) expect((await c.post('/api/cycles/toggle-day').send({ date })).status).toBe(200);
+    let list = await c.get('/api/cycles?limit=20');
+    expect(list.body.data.cycles).toHaveLength(1);
+    expect(list.body.data.cycles[0].startDate).toBe(dates[0]);
+    expect(list.body.data.cycles[0].endDate).toBe(dates[2]);
+
+    await c.post('/api/cycles/toggle-day').send({ date: dates[1] });
+    list = await c.get('/api/cycles?limit=20');
+    expect(list.body.data.cycles).toHaveLength(2);
+    expect(list.body.data.cycles.map((cycle) => [cycle.startDate, cycle.endDate])).toEqual([
+      [dates[2], dates[2]], [dates[0], dates[0]],
+    ]);
+  });
+
+  it('rejects invalid and future dates', async () => {
+    const { c } = await signUp();
+    expect((await c.post('/api/cycles/toggle-day').send({ date: 'not-a-day' })).status).toBe(400);
+    expect((await c.post('/api/cycles/toggle-day').send({ date: isoDaysAgo(-1) })).status).toBe(400);
+  });
+});
+
 describe('phase engine & calendar API', () => {
   it('reports sufficient personalized data with estimates for regular cycles', async () => {
     const { c } = await signUp();
@@ -45,15 +70,16 @@ describe('phase engine & calendar API', () => {
     expect(statuses.menstruation).toBe('recorded');
   });
 
-  it('refuses to fabricate fertility estimates with insufficient history', async () => {
+  it('uses a low-confidence default prediction with one recorded period', async () => {
     const { c } = await signUp();
     await c.post('/api/cycles').send(period(10, 6));
     const res = await c.get('/api/cycles/phases');
     const d = res.body.data;
-    expect(d.sufficientData).toBe(false);
-    expect(d.fertility.available).toBe(false);
-    expect(d.fertility.insufficientMessage).toContain('does not provide enough reliable information');
-    expect(d.nextPeriod).toBeNull();
+    expect(d.sufficientData).toBe(true);
+    expect(d.fertility.available).toBe(true);
+    expect(d.nextPeriod.confidence).toBe('low');
+    expect(d.averageCycleLengthDays).toBe(28);
+    expect(d.averagePeriodDays).toBe(5);
   });
 
   it('serves month calendar data with phases, indicators and mood/pain slots', async () => {

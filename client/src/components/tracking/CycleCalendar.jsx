@@ -17,7 +17,10 @@ function phaseStyle(dayInfo) {
   if (dayInfo.status === 'ongoing') {
     return { backgroundColor: color, color: '#514343' };
   }
-  // Estimated phases: light tint + dashed border (see legend).
+  // Current-cycle estimates use a dashed outline; future projections use a dotted, lighter treatment.
+  if (dayInfo.isPredicted || dayInfo.status === 'predicted') {
+    return { backgroundColor: `${color}33`, border: `1.5px dotted #a99a96`, color: '#514343' };
+  }
   return { backgroundColor: `${color}55`, border: `1.5px dashed #a99a96`, color: '#514343' };
 }
 
@@ -133,11 +136,11 @@ export default function CycleCalendar({
 
           const ariaParts = [`${day} ${title}`];
           if (byDate) {
-            if (info?.phase) ariaParts.push(`${PHASE_LABELS[info.phase]} phase${info.isEstimate ? ' (estimated)' : info.status === 'ongoing' ? ' (ongoing, recorded)' : ' (recorded)'}`);
+            if (info?.phase) ariaParts.push(`${PHASE_LABELS[info.phase]} phase${info.isPredicted || info.status === 'predicted' ? ' (predicted)' : info.isEstimate ? ' (estimated)' : info.status === 'ongoing' ? ' (ongoing, recorded)' : ' (recorded)'}`);
             if (info?.cycleDay) ariaParts.push(`cycle day ${info.cycleDay}`);
             if (info?.isOvulationDay) ariaParts.push('estimated ovulation day');
-            if (info?.isPeriodStart) ariaParts.push('recorded period starts');
-            if (info?.isPeriodEnd && !info?.isPeriodStart) ariaParts.push('recorded period ends');
+            if (info?.isPeriodStart) ariaParts.push(info.isPredicted ? 'predicted period starts' : 'recorded period starts');
+            if (info?.isPeriodEnd && !info?.isPeriodStart) ariaParts.push(info.isPredicted ? 'predicted period ends' : 'recorded period ends');
             if (mood) ariaParts.push(`mood: ${mood.label}`);
             if (pain) ariaParts.push(`pain ${pain} of 10, ${PAIN_SEVERITY(pain)}`);
           } else {
@@ -159,10 +162,10 @@ export default function CycleCalendar({
                 <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden title="Estimated ovulation day" />
               )}
               {info?.isPeriodStart && (
-                <span className="absolute left-1 top-1 h-1.5 w-1.5 rounded-full bg-rose-700" aria-hidden title="Recorded period starts" />
+                <span className={`absolute left-1 top-1 h-1.5 w-1.5 rounded-full ${info.isPredicted ? 'border border-dotted border-rose-700' : 'bg-rose-700'}`} aria-hidden title={info.isPredicted ? 'Predicted period starts' : 'Recorded period starts'} />
               )}
               {info?.isPeriodEnd && !info?.isPeriodStart && (
-                <span className="absolute left-1 top-1 h-1.5 w-1.5 rounded-full border border-rose-700 bg-surface-elevated" aria-hidden title="Recorded period ends" />
+                <span className={`absolute left-1 top-1 h-1.5 w-1.5 rounded-full border ${info.isPredicted ? 'border-dotted' : ''} border-rose-700 bg-surface-elevated`} aria-hidden title={info.isPredicted ? 'Predicted period ends' : 'Recorded period ends'} />
               )}
               {(mood || pain) && (
                 <span className="absolute bottom-0.5 left-0 right-0 flex items-center justify-center gap-1 text-[10px] leading-none">
@@ -219,8 +222,8 @@ export function CyclePhaseLegend({ hasServerData = true, hasEstimate = false }) 
         ))}
       </div>
       <p className="text-xs text-ink-faint">
-        Solid fill = recorded period days. Light fill with dashed border = estimated phase dates (not confirmed).
-        {hasServerData ? ' A dot marks the estimated ovulation day; a filled top-left dot marks a recorded period start, an open dot a recorded end; a mood face = mood, number = pain (1–10).' : hasEstimate ? ' Dashed outline = estimated window (not a prediction).' : ''}
+        Solid fill = recorded period days. Dashed border = estimated phases; dotted, lighter border = predicted future phases. Neither prediction nor estimate is confirmed.
+        {hasServerData ? ' A dot marks estimated ovulation; a filled top-left dot marks a recorded period start, an open dot a recorded end; a mood face = mood, number = pain (1–10).' : hasEstimate ? ' Dashed outline = estimated window; dotted outline = future prediction.' : ''}
       </p>
     </div>
   );
