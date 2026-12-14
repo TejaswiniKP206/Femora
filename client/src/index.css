@@ -1,0 +1,145 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  Femora surface system
+  ---------------------
+  One place for every background, border and text token. Components must use
+  these classes (or the Tailwind tokens they map to) instead of literal white,
+  so the warm cream-first identity stays consistent across every page.
+
+  Application backgrounds
+    page           #FFF7F0   warm section tone (html/body)
+    app-shell      #FFF4EC   sidebar / drawer chrome
+  Card surfaces
+    card           #FFF9F4   primary information cards
+    panel          #FFF4EC   secondary / nested neutral surface
+    elevated       #FFFEFC   near-white, elevation only
+    surface-blush  #FCECEF   selected / highlighted wellness states
+    surface-lav     #F2EDF9   contextual secondary information
+    surface-peach  #FFF0E5   contextual secondary information
+    surface-sage   #EFF5EC   positive wellness indicators
+*/
+:root {
+  --surface-page: #fff7f0;
+  --surface-primary: #fff9f4;
+  --surface-secondary: #fff4ec;
+  --surface-elevated: #fffefc;
+  --surface-blush: #fcecef;
+  --surface-lavender: #f2edf9;
+  --surface-peach: #fff0e5;
+  --surface-sage: #eff5ec;
+  --border-standard: rgba(115, 91, 86, 0.12);
+  --border-subtle: rgba(115, 91, 86, 0.07);
+  --text-primary: #514343;
+  --text-secondary: #887a78;
+  --text-muted: #a99a96;
+  --text-accent: #80678e;
+}
+
+@layer base {
+  html { @apply bg-canvas text-ink antialiased; }
+  body { @apply font-sans min-h-screen bg-canvas; }
+  h1, h2, h3 { @apply text-ink; }
+  :focus-visible { @apply outline-none ring-2 ring-lavender-500 ring-offset-2 ring-offset-canvas; }
+  ::selection { background-color: #f2edf9; }
+}
+
+@layer components {
+  /* ---------- surfaces ---------- */
+  .card {
+    @apply min-w-0 rounded-[1.35rem] border p-4 sm:p-6;
+    border-color: var(--border-standard);
+    background-color: var(--surface-primary);
+    box-shadow: 0 5px 22px rgba(81, 67, 67, 0.045);
+  }
+  .panel {
+    @apply min-w-0 rounded-2xl border p-3.5;
+    border-color: var(--border-subtle);
+    background-color: var(--surface-secondary);
+  }
+  .panel-lift {
+    @apply panel;
+    background-color: var(--surface-elevated);
+  }
+  .surface-blush { background-color: var(--surface-blush); }
+  .surface-lavender { background-color: var(--surface-lavender); }
+  .surface-peach { background-color: var(--surface-peach); }
+  .surface-sage { background-color: var(--surface-sage); }
+
+  /* Cards tinted for context. Each keeps the shared border/radius/shadow. */
+  .card-blush { @apply card; background-color: var(--surface-blush); }
+  .card-lavender { @apply card; background-color: var(--surface-lavender); }
+  .card-peach { @apply card; background-color: var(--surface-peach); }
+  .card-sage { @apply card; background-color: var(--surface-sage); }
+  .card-secondary { @apply card; background-color: var(--surface-secondary); }
+  .card-elevated { @apply card; background-color: var(--surface-elevated); }
+
+  /* ---------- controls ---------- */
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60; }
+  .btn-primary { @apply btn bg-lavender-600 text-white hover:bg-lavender-700; }
+  .btn-secondary { @apply btn border bg-surface-elevated text-ink hover:bg-lavender-50; border-color: var(--border-standard); }
+  .btn-danger { @apply btn bg-rose-600 text-white hover:bg-rose-700; }
+  .btn-ghost { @apply btn text-ink-soft hover:bg-lavender-50; }
+  .btn-demo { @apply btn border bg-surface-blush text-rose-700 hover:bg-rose-100; border-color: rgba(181, 86, 106, 0.28); }
+
+  .label { @apply mb-1.5 block text-sm font-medium text-ink; }
+  .input {
+    @apply w-full rounded-xl border px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted;
+    border-color: rgba(115, 91, 86, 0.2);
+    background-color: var(--surface-elevated);
+  }
+  .input:hover { border-color: rgba(115, 91, 86, 0.32); }
+  .input[aria-invalid='true'] { @apply border-rose-500; }
+  .field-error { @apply mt-1.5 text-sm text-rose-700; }
+  .hint { @apply mt-1.5 text-xs text-ink-soft; }
+  .chip { @apply inline-flex items-center rounded-full bg-lavender-50 px-2.5 py-0.5 text-xs font-medium text-lavender-700; }
+
+  /* segmented control / tabs share one surface language */
+  .segmented { @apply flex rounded-xl border p-1; border-color: var(--border-standard); background-color: var(--surface-secondary); }
+  .segmented-item { @apply rounded-lg px-3.5 py-1.5 text-sm text-ink-soft transition-colors; }
+  .segmented-item[aria-selected='true'] { @apply bg-surface-blush font-medium text-lavender-700; }
+
+  /* ---------- editorial chrome ---------- */
+  .editorial { @apply relative isolate mb-7 overflow-hidden rounded-[1.55rem] border bg-cream px-5 py-7 sm:px-8 sm:py-9; border-color: var(--border-standard); }
+  .editorial-art { @apply pointer-events-none absolute -bottom-10 -right-9 -z-10 w-52 opacity-25 sm:bottom-auto sm:right-0 sm:top-1/2 sm:w-64 sm:-translate-y-1/2 sm:opacity-90; }
+  .eyebrow { @apply text-[0.68rem] font-bold uppercase tracking-[0.18em] text-lavender-700; }
+  .journal-title { @apply break-words font-display text-2xl leading-tight; }
+
+  /* Stat tiles keep contextual colour but now draw from the surface system. */
+  .metric:nth-child(4n+1) { background-color: var(--surface-secondary); }
+  .metric:nth-child(4n+2) { background-color: var(--surface-lavender); }
+  .metric:nth-child(4n+3) { background-color: var(--surface-peach); }
+  .metric:nth-child(4n+4) { background-color: var(--surface-sage); }
+
+  .journal-chart { @apply card; background-color: var(--surface-secondary); }
+
+  .picker {
+    @apply relative flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center text-xs text-ink transition-colors;
+    border-color: var(--border-standard);
+    background-color: var(--surface-secondary);
+  }
+  .picker:hover { background-color: var(--surface-lavender); }
+  .picker:has(input:checked), .picker[aria-pressed='true'] {
+    @apply border-lavender-600 font-bold text-lavender-700;
+    background-color: var(--surface-blush);
+  }
+
+  .avatar { @apply grid size-9 shrink-0 place-items-center rounded-full bg-rose-100 font-display text-sm text-rose-700; }
+
+  /* modal / drawer bodies */
+  .dialog-surface { @apply rounded-2xl border text-ink shadow-xl; border-color: var(--border-standard); background-color: var(--surface-primary); }
+
+  /* demo indicator pill */
+  .demo-pill {
+    @apply inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium;
+    border-color: rgba(181, 86, 106, 0.3);
+    background-color: var(--surface-blush);
+    color: #833a49;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
