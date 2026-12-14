@@ -4,6 +4,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { badRequest, notFound } from '../utils/AppError.js';
 import { addDays, parseDay } from '../utils/dates.js';
 import * as cycles from '../services/cycleService.js';
+import { toggleCycleDay } from '../services/cycleDayService.js';
 import { serializeSymptom } from '../services/insightsService.js';
 import * as daily from '../services/dailyService.js';
 import { DailyMood } from '../models/DailyMood.js';
@@ -27,6 +28,11 @@ export const listCycles = asyncHandler(async (req, res) => {
 export const createCycle = asyncHandler(async (req, res) => {
   const doc = await cycles.createCycle(req.user._id, req.valid.body);
   res.status(201).json({ success: true, data: { cycle: cycles.serializeCycle(doc) } });
+});
+
+export const toggleCycleDayHandler = asyncHandler(async (req, res) => {
+  const result = await toggleCycleDay(req.user._id, req.valid.body.date);
+  res.json({ success: true, data: result });
 });
 
 export const getCycle = asyncHandler(async (req, res) => {

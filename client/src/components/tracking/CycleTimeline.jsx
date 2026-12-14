@@ -5,6 +5,7 @@ function statusText(p) {
   if (p.status === 'recorded') return 'Recorded';
   if (p.status === 'ongoing') return 'Recorded · ongoing';
   if (p.status === 'estimated') return 'Estimated';
+  if (p.status === 'predicted') return 'Predicted';
   return 'Unavailable';
 }
 
@@ -16,14 +17,14 @@ export default function CycleTimeline({ phaseModel }) {
     return (
       <div className="card">
         <h2 className="mb-2 journal-title">Current cycle phases</h2>
-        <p className="text-sm text-ink-soft">Log a period to see your four phases. Nothing is estimated until there is enough history.</p>
+        <p className="text-sm text-ink-soft">Mark your first period day from the calendar to begin seeing estimated phases and future predictions.</p>
       </div>
     );
   }
   return (
     <div className="card">
       <h2 className="mb-1 journal-title">Current cycle phases</h2>
-      <p className="mb-4 text-xs text-ink-faint">Durations are calculated from dates — never assumed. Estimated phases are labelled.</p>
+      <p className="mb-4 text-xs text-ink-faint">Durations are calculated from dates — never assumed. Estimated phases and predicted dates are estimates, not confirmed dates.</p>
       <ol className="space-y-3">
         {phases.map((p, i) => {
           const isCurrent = p.key === currentKey;
@@ -62,9 +63,14 @@ export default function CycleTimeline({ phaseModel }) {
           );
         })}
       </ol>
+      {phaseModel?.nextPeriod && (
+        <p className="mt-3 rounded-xl bg-surface-lavender p-3 text-xs text-ink-soft">
+          Next period estimate: <strong>{formatDay(phaseModel.nextPeriod.startDate)}</strong> (expected window {formatDay(phaseModel.nextPeriod.earliestDate)}–{formatDay(phaseModel.nextPeriod.latestDate)}). Confidence: {phaseModel.nextPeriod.confidence === 'low' ? 'low' : phaseModel.nextPeriod.confidence ?? phaseModel.uncertainty}. These dates may vary.
+        </p>
+      )}
       {phaseModel?.currentCycle?.isOverdue && (
         <p className="mt-3 rounded-xl bg-surface-blush p-3 text-xs text-rose-700">
-          Your estimated next period has passed. If your period has started, log it so estimates can update. Missing entries are not proof a period did not occur.
+          Your estimated next period has passed. If your period has started, mark its days on the calendar so estimates can update. Missing entries are not proof a period did not occur.
         </p>
       )}
     </div>

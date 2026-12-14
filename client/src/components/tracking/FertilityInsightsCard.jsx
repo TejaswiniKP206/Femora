@@ -21,6 +21,11 @@ export default function FertilityInsightsCard({ phaseModel }) {
       ) : (
         <div className="space-y-4">
           <dl className="grid grid-cols-2 gap-3 text-sm">
+            {phaseModel?.nextPeriod && <div className="rounded-xl bg-surface-lavender p-3">
+              <dt className="text-xs text-ink-faint">Next predicted period</dt>
+              <dd className="mt-0.5 font-medium">{formatDay(phaseModel.nextPeriod.earliestDate)} – {formatDay(phaseModel.nextPeriod.latestDate)}</dd>
+              <dd className="mt-0.5 text-xs text-ink-faint">Expected {formatDay(phaseModel.nextPeriod.startDate)} · estimate</dd>
+            </div>}
             <div className="rounded-xl bg-surface-lavender p-3">
               <dt className="text-xs text-ink-faint">Estimated ovulation day</dt>
               <dd className="mt-0.5 font-medium">{formatDay(fertility.ovulationDate)}</dd>
@@ -45,11 +50,12 @@ export default function FertilityInsightsCard({ phaseModel }) {
             </div>
           </dl>
 
+          <p className="text-xs text-ink-faint">{phaseModel?.nextPeriod?.caveat || 'Predictions are estimates and may vary; they are not confirmed dates.'}</p>
           <FertilityWindowTimeline phaseModel={phaseModel} />
 
           <div className="text-sm text-ink-soft">
             <p>
-              <span className="font-medium text-ink">Prediction uncertainty:</span> {UNCERTAINTY_LABELS[fertility.uncertainty] ?? fertility.uncertainty}
+              <span className="font-medium text-ink">Prediction confidence:</span> {fertility.confidence ? `${fertility.confidence[0].toUpperCase()}${fertility.confidence.slice(1)}` : UNCERTAINTY_LABELS[fertility.uncertainty] ?? fertility.uncertainty}
               {currentPhase?.phase ? ` · Current phase: ${currentPhase.phase}` : ''}
             </p>
             {fertility.method && <p className="mt-2">{fertility.method}</p>}
@@ -62,6 +68,22 @@ export default function FertilityInsightsCard({ phaseModel }) {
             </ul>
           </div>
         </div>
+      )}
+
+      {phaseModel?.predictedPeriods?.length > 0 && (
+        <details className="mt-4 rounded-xl border border-line p-3">
+          <summary className="cursor-pointer text-sm font-medium text-ink">Upcoming predicted period windows</summary>
+          <ul className="mt-2 space-y-1 text-xs text-ink-soft">
+            {phaseModel.predictedPeriods.slice(0, 12).map((period) => (
+              <li key={period.startDate}>
+                Expected {formatDay(period.earliestDate)}–{formatDay(period.latestDate)}
+                {' · around '}{formatDay(period.startDate)}
+                {period.variabilityDays > 0 ? ` (could vary by ±${period.variabilityDays} days)` : ''}
+                {` · ${period.confidence} confidence`}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       <p className="mt-4 border-t border-line pt-3 text-xs text-ink-faint">{FERTILITY_DISCLAIMER}</p>

@@ -67,13 +67,14 @@ describe('cycle records', () => {
     expect(stats.estimate.caveat).toMatch(/estimate/i);
   });
 
-  it('does not fabricate statistics with insufficient data', async () => {
+  it('uses the explicit low-confidence default when there is one recorded period', async () => {
     const { c } = await signUp();
     await c.post('/api/cycles').send(period(10, 6));
     const { stats } = (await c.get('/api/cycles')).body.data;
-    expect(stats.averageCycleLengthDays).toBeNull();
-    expect(stats.estimate).toBeNull();
-    expect(stats.sufficientData).toBe(false);
+    expect(stats.averageCycleLengthDays).toBe(28);
+    expect(stats.averagePeriodDays).toBe(5);
+    expect(stats.estimate.confidence).toBe('low');
+    expect(stats.sufficientData).toBe(true);
   });
 
   it('notes cycles outside the commonly cited range without diagnosing', () => {

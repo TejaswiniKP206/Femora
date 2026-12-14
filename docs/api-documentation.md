@@ -43,11 +43,12 @@ Password policy: ≥ 10 characters, with a letter and a number.
 |---|---|---|
 | GET | `/cycles` | query `from,to,page,limit`; returns `cycles` (newest first, each with `cycleLengthDays`) and `stats` |
 | POST | `/cycles` | `startDate, endDate?, flow?, cramps?, notes?` |
+| POST | `/cycles/toggle-day` | `{date: YYYY-MM-DD}` marks or unmarks one period day; adjacent periods merge, middle-day removal splits |
 | GET/PATCH/DELETE | `/cycles/:id` | |
-| GET | `/cycles/phases` | four-phase model for the current cycle: `currentCycle`, `currentPhase`, `phases[]` (menstruation/follicular/ovulation/luteal with start/end/duration/`status` = recorded/ongoing/estimated/unavailable), `nextPeriod`, `fertility` (estimate only, includes `disclaimer` and `uncertainty`), `sufficientData` |
-| GET | `/cycles/calendar` | query `month=YYYY-MM` (defaults to current month); returns `month`, `days[]` (per date: `phase`, `cycleDay`, `status`, `isEstimate`, `isRecordedMenstruation`, `isOvulationDay`, `isFertileWindow`, `mood`, `moodEntry`, `pain`, `painEntry`, `isToday`), `phaseModel` |
+| GET | `/cycles/phases` | four-phase model for the current cycle: `currentCycle`, `currentPhase`, `phases[]` (menstruation/follicular/ovulation/luteal with start/end/duration/`status` = recorded/ongoing/estimated/predicted/unavailable), `nextPeriod`, `predictedPeriods[]` (rolling future starts, ends, variability windows and confidence), `fertility` (estimate only, includes `disclaimer` and `uncertainty`), `sufficientData` |
+| GET | `/cycles/calendar` | query `month=YYYY-MM` (defaults to current month); returns `month`, `days[]` (per date: `phase`, `cycleDay`, `status`, `isEstimate`, `isPredicted`, `isRecordedMenstruation`, `isOvulationDay`, `isFertileWindow`, `mood`, `moodEntry`, `pain`, `painEntry`, `isToday`), `phaseModel` |
 
-Rules: start not in future; end ≥ start and not in future; period ≤ 30 days; duplicates/overlaps → 409. `cycleLengthDays` = days to the next recorded start (null for the newest). `stats.estimate` appears only with ≥ 3 measured cycles and is labelled `isEstimate: true` with a caveat. The phase engine requires ≥ 3 measured cycles before it will estimate follicular/ovulation/luteal phases, the next period or the fertile window; with less history only recorded menstruation is shown and everything else is reported as unavailable. Recorded menstruation always wins over estimates, and missing period records are never treated as proof that a period did not occur.
+Rules: start not in future; end ≥ start and not in future; period ≤ 30 days; duplicates/overlaps → 409. `cycleLengthDays` = days to the next recorded start (null for the newest). `POST /cycles/toggle-day` validates a date-only body with zod, checks user ownership and rejects future dates; adjacent days extend/merge a period, while unmarking a middle day splits it. Predictions use the average of up to the last six measured cycles and recorded period lengths. One recorded period falls back to a 28-day cycle and 5-day period with low confidence; no records produce no predictions. Recent cycle-length variation controls the displayed expected window and confidence. The phase model provides rolling future period dates and phase predictions for at least twelve months. `status: estimated` describes current-cycle estimates; `status: predicted` describes projected future cycles. Predictions are estimates only, recorded menstruation always wins, and missing period records are not proof that a period did not occur.
 
 ## Daily moods (🔐, own records only)
 | Method | Path | Notes |
@@ -141,7 +142,7 @@ All routes are prefixed `/api/demo`. Mutating verbs are rejected with `400 DEMO_
 | POST | `/demo/session/reset` | Acknowledge a reset to the seeded state (no writes) |
 | DELETE | `/demo/session` | End the demo session marker |
 | GET | `/demo/cycles` | Cycle history + the same calculated stats as `/cycles` |
-| GET | `/demo/cycles/phases` | Four-phase model (recorded vs estimated) |
+| GET | `/demo/cycles/phases` | Four-phase model and rolling predictions from demo fixtures (recorded, estimated and predicted dates) |
 | GET | `/demo/cycles/calendar?month=YYYY-MM` | Calendar days with mood/pain markers |
 | GET | `/demo/moods`, `/demo/pain`, `/demo/symptoms` | Daily records (paginated) |
 | GET | `/demo/dashboard/summary` | Overview payload incl. 12-month history summary |

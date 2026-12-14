@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { todayISO } from '../../utils/format';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Trash2, X } from 'lucide-react';
 import { api, getErrorMessage } from '../../services/api';
@@ -18,6 +19,7 @@ function statusLabel(dayInfo) {
   if (!dayInfo || !dayInfo.phase) return 'Phase unknown';
   if (dayInfo.status === 'recorded') return 'Recorded';
   if (dayInfo.status === 'ongoing') return 'Recorded (ongoing)';
+  if (dayInfo.status === 'predicted' || dayInfo.isPredicted) return 'Predicted';
   return 'Estimated';
 }
 
@@ -39,6 +41,7 @@ export default function DailyLogPanel({ date, dayInfo, initialMood, onClose, onS
   const [error, setError] = useState('');
 
   const isMenstruation = !!dayInfo?.isRecordedMenstruation;
+  const isFutureDate = date > todayISO();
 
   useEffect(() => {
     setMood(initialMood ?? dayInfo?.moodEntry?.mood ?? null);
@@ -86,6 +89,23 @@ export default function DailyLogPanel({ date, dayInfo, initialMood, onClose, onS
         onMoodSaved?.();
         onSaved?.();
       });
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const togglePeriodDay = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const { blocked } = await guard(async () => {
+        await api.post('/cycles/toggle-day', { date });
+        toast.success(isMenstruation ? 'Period day unmarked.' : 'Period day recorded.');
+        onSaved?.();
+      });
+      if (blocked) return;
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -184,13 +204,19 @@ export default function DailyLogPanel({ date, dayInfo, initialMood, onClose, onS
               {dayInfo?.isOvulationDay && <span className="chip ml-1">Estimated ovulation day</span>}
               {dayInfo?.isFertileWindow && !dayInfo?.isOvulationDay && <span className="chip ml-1">Estimated fertile window</span>}
             </p>
-            <p className="mt-1 text-ink-soft">{dayInfo?.phase ? PHASE_DESCRIPTIONS[dayInfo.phase] : 'Record a period to see phase estimates. Missing periods are not treated as proof that a period did not occur.'}</p>
+            <p className="mt-1 text-ink-soft">{dayInfo?.isPredicted ? 'Predicted from your previous cycles. This is an estimate and may vary.' : dayInfo?.phase ? PHASE_DESCRIPTIONS[dayInfo.phase] : 'Record a period to see phase estimates. Missing periods are not treated as proof that a period did not occur.'}</p>
           </div>
         </div>
 
         {error && <div className="mb-4"><ErrorState message={error} /></div>}
 
         <div className="space-y-6">
+          <section aria-label="Period day">
+            <button type="button" className={isMenstruation ? 'btn-secondary' : 'btn-primary'} onClick={togglePeriodDay} disabled={busy || isFutureDate || dayInfo?.isLoading} aria-label={isMenstruation ? `Unmark period day ${formatDay(date)}` : `Mark ${formatDay(date)} as a period day`}>
+              {dayInfo?.isLoading ? 'Loading date…' : isMenstruation ? 'Unmark period day' : 'Mark as period'}
+            </button>
+            {isFutureDate && <p className="mt-1 text-xs text-ink-faint">Future dates cannot be recorded as period days.</p>}
+          </section>
           <Link to="/app/symptoms" className="btn-secondary">Open symptom journal</Link>
           {isDemo && (
             <p className="rounded-xl bg-surface-lavender p-3 text-xs text-lavender-700">

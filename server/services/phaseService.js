@@ -25,10 +25,9 @@ import { addDays, daysBetween, parseDay, toDay, todayUTC } from '../utils/dates.
  *   - Follicular / ovulation / luteal dates and all future dates are
  *     ESTIMATED from the model and labelled as such.
  *
- * PCOS-aware: predictions require >= 3 measured cycles (same threshold as
- * the existing next-period estimate). With fewer, only menstruation is
- * shown and everything else is reported as unavailable rather than
- * forcing a regular 28-day model.
+ * Prediction confidence is based on recent variability. One recorded period
+ * uses an explicit low-confidence 28-day/5-day fallback; no records produce
+ * no predictions. Estimates are always labelled and never persisted.
  */
 
 export const PHASE_KEYS = ['menstruation', 'follicular', 'ovulation', 'luteal'];
@@ -46,7 +45,7 @@ export const FERTILITY_DISCLAIMER =
 export const FERTILITY_INSUFFICIENT_MESSAGE =
   'Your cycle history does not provide enough reliable information to estimate your fertile window. This can happen with irregular cycles, including those associated with PCOS.';
 
-const MIN_MEASURED_FOR_PREDICTION = 3;
+const MIN_MEASURED_FOR_PREDICTION = 1;
 const RECENT_WINDOW = 6;
 const OVULATION_OFFSET_DAYS = 14;
 const FERTILE_DAYS_BEFORE_OVULATION = 5;
@@ -54,8 +53,19 @@ const FERTILE_DAYS_BEFORE_OVULATION = 5;
 const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 const round1 = (n) => Math.round(n * 10) / 10;
 
+
+function confidenceFor(recentLengths, hasSinglePeriodFallback = false) {
+  if (hasSinglePeriodFallback) return 'low';
+  if (recentLengths.length < 2) return 'moderate';
+  const variation = Math.max(...recentLengths) - Math.min(...recentLengths);
+  if (variation >= 8) return 'low';
+  if (variation >= 5) return 'moderate';
+  return 'high';
+}
+
 function uncertaintyFor(recentLengths) {
-  if (recentLengths.length < MIN_MEASURED_FOR_PREDICTION) return 'insufficient';
+  if (recentLengths.length === 0) return 'insufficient';
+  if (recentLengths.length === 1) return 'high';
   const variation = Math.max(...recentLengths) - Math.min(...recentLengths);
   if (variation >= 8) return 'high';
   if (variation >= 5) return 'medium';
@@ -72,14 +82,15 @@ export function computePhaseModel(rowsAsc, todayStr) {
   const rows = [...(rowsAsc || [])].sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
   const lengths = rows.map((c) => c.cycleLengthDays).filter((n) => n !== null && n !== undefined);
   const recentLengths = lengths.slice(-RECENT_WINDOW);
-  const averageCycleLengthDays = recentLengths.length ? Math.round(mean(recentLengths)) : null;
-  const averageCycleLengthExact = recentLengths.length ? round1(mean(recentLengths)) : null;
+  const hasSinglePeriodFallback = rows.length === 1 && recentLengths.length === 0;
+  const averageCycleLengthDays = recentLengths.length ? Math.round(mean(recentLengths)) : hasSinglePeriodFallback ? 28 : null;
+  const averageCycleLengthExact = recentLengths.length ? round1(mean(recentLengths)) : hasSinglePeriodFallback ? 28 : null;
   const periodLengths = rows.map((c) => c.periodDays).filter((n) => n !== null && n !== undefined);
-  const averagePeriodDays = periodLengths.length ? round1(mean(periodLengths)) : null;
+  const averagePeriodDays = periodLengths.length ? round1(mean(periodLengths)) : rows.length ? 5 : null;
   const recentVariation =
     recentLengths.length >= 2 ? Math.max(...recentLengths) - Math.min(...recentLengths) : null;
   const uncertainty = uncertaintyFor(recentLengths);
-  const sufficientData = lengths.length >= MIN_MEASURED_FOR_PREDICTION;
+  const sufficientData = rows.length > 0 && (lengths.length >= MIN_MEASURED_FOR_PREDICTION || hasSinglePeriodFallback);
 
   const last = rows.length ? rows[rows.length - 1] : null;
   const first = rows.length ? rows[0] : null;
@@ -99,7 +110,8 @@ export function computePhaseModel(rowsAsc, todayStr) {
     averagePeriodDays,
     sufficientData,
     uncertainty,
-    reliability: sufficientData ? uncertainty : 'insufficient',
+    reliability: sufficientData ? (hasSinglePeriodFallback ? 'low-confidence' : uncertainty) : 'insufficient',
+    confidence: sufficientData ? confidenceFor(recentLengths, hasSinglePeriodFallback) : 'unavailable',
     lastPeriod: last
       ? { id: last.id ?? null, startDate: last.startDate, endDate: last.endDate ?? null, periodDays: last.periodDays ?? null }
       : null,
@@ -107,6 +119,7 @@ export function computePhaseModel(rowsAsc, todayStr) {
     currentPhase: null,
     phases: [],
     nextPeriod: null,
+    predictedPeriods: [],
     fertility: {
       available: false,
       ovulationDate: null,
@@ -114,6 +127,7 @@ export function computePhaseModel(rowsAsc, todayStr) {
       fertileWindowEnd: null,
       daysUntilOvulation: null,
       uncertainty,
+      confidence: sufficientData ? confidenceFor(recentLengths, hasSinglePeriodFallback) : 'unavailable',
       isEstimate: true,
       method: null,
       disclaimer: FERTILITY_DISCLAIMER,
@@ -124,6 +138,7 @@ export function computePhaseModel(rowsAsc, todayStr) {
     _averageCycleLengthDays: averageCycleLengthDays,
     _averagePeriodDays: averagePeriodDays,
     _sufficientData: sufficientData,
+    _hasSinglePeriodFallback: hasSinglePeriodFallback,
   };
 
   if (!last) return model;
@@ -151,12 +166,43 @@ export function computePhaseModel(rowsAsc, todayStr) {
     model.nextPeriod = {
       isEstimate: true,
       startDate: nextPeriodStart,
-      earliestDate: toDay(addDays(parseDay(cycleStart), Math.min(...recentLengths))),
-      latestDate: toDay(addDays(parseDay(cycleStart), Math.max(...recentLengths))),
+      earliestDate: toDay(addDays(parseDay(cycleStart), recentLengths.length ? Math.min(...recentLengths) : averageCycleLengthDays)),
+      latestDate: toDay(addDays(parseDay(cycleStart), recentLengths.length ? Math.max(...recentLengths) : averageCycleLengthDays)),
       basedOnCycles: recentLengths.length,
+      variabilityDays: recentVariation === null ? 0 : Math.ceil(recentVariation / 2),
+      confidence: confidenceFor(recentLengths, hasSinglePeriodFallback),
       caveat:
         'This is a rough estimate from your own past entries. Cycles can vary, so it may be inaccurate. It does not indicate ovulation, fertility or any medical condition.',
     };
+  }
+
+  // Roll forward beyond the next expected start so any future month can be rendered.
+  // Dates are date-only UTC values, and nothing here is persisted.
+  if (sufficientData && averageCycleLengthDays) {
+    const horizon = addDays(parseDay(today), 365);
+    let start = addDays(parseDay(cycleStart), averageCycleLengthDays);
+    let guard = 0;
+    model.predictedPeriods = [];
+    while (guard < 1000 && (model.predictedPeriods.length < 12 || start <= horizon)) {
+      if (toDay(start) >= today) {
+        const center = toDay(start);
+        const variabilityDays = recentVariation === null ? 0 : Math.ceil(recentVariation / 2);
+        const periodDays = Math.max(1, Math.min(30, Math.round(averagePeriodDays || 5)));
+        model.predictedPeriods.push({
+          startDate: center,
+          endDate: toDay(addDays(start, periodDays - 1)),
+          earliestDate: toDay(addDays(start, -variabilityDays)),
+          latestDate: toDay(addDays(start, variabilityDays)),
+          variabilityDays,
+          confidence: confidenceFor(recentLengths, hasSinglePeriodFallback),
+          isEstimate: true,
+        });
+      }
+      start = addDays(start, averageCycleLengthDays);
+      guard += 1;
+    }
+  } else {
+    model.predictedPeriods = [];
   }
 
   // Fertility / ovulation estimate.
@@ -176,6 +222,7 @@ export function computePhaseModel(rowsAsc, todayStr) {
       daysUntilOvulation: daysUntil >= 0 ? daysUntil : null,
       ovulationPassed: daysUntil < 0,
       uncertainty,
+      confidence: confidenceFor(recentLengths, hasSinglePeriodFallback),
       isEstimate: true,
       method:
         'Estimated ovulation is placed 14 days before the estimated next period start (conventional calendar method). The estimated fertile window runs from 5 days before that date through the estimated ovulation day. These are approximations only — calendar calculations cannot confirm ovulation.',
@@ -317,7 +364,7 @@ export function computePhaseModel(rowsAsc, todayStr) {
 
 /** Serializable view (strips internal lookup rows). */
 export function serializePhaseModel(model) {
-  const { _rows, _averageCycleLengthDays, _averagePeriodDays, _sufficientData, ...rest } = model;
+  const { _rows, _averageCycleLengthDays, _averagePeriodDays, _sufficientData, _hasSinglePeriodFallback, ...rest } = model;
   return rest;
 }
 
@@ -444,7 +491,7 @@ function projectedPhase(model, dateStr, lastStart, nextStart) {
   return {
     phase,
     cycleDay,
-    status: 'estimated',
+    status: 'predicted',
     isRecordedMenstruation: false,
     isOvulationDay: dateStr === ovulation,
     isFertileWindow: dateStr >= fertileStart && dateStr <= ovulation,
@@ -479,6 +526,7 @@ export function buildCalendarMonth(model, year, month) {
       cycleDay: p.cycleDay,
       status: p.status,
       isEstimate: p.isEstimate,
+      isPredicted: p.status === 'predicted',
       isRecordedMenstruation: p.isRecordedMenstruation,
       isOvulationDay: p.isOvulationDay,
       isFertileWindow: p.isFertileWindow,

@@ -105,19 +105,23 @@ export function computeStats(serializedAsc) {
   const periods = serializedAsc.map((c) => c.periodDays).filter((n) => n !== null);
   const last = serializedAsc[serializedAsc.length - 1] ?? null;
 
+  const cycleLengthIsDefault = lengths.length === 0 && serializedAsc.length === 1;
+  const periodLengthIsDefault = periods.length === 0 && serializedAsc.length > 0;
   const stats = {
     recordedPeriods: serializedAsc.length,
     measuredCycles: lengths.length,
     lastPeriod: last && { id: last.id, startDate: last.startDate, endDate: last.endDate, periodDays: last.periodDays },
     lastCycleLengthDays: lengths.length ? lengths[lengths.length - 1] : null,
-    averageCycleLengthDays: lengths.length ? Math.round(mean(lengths) * 10) / 10 : null,
+    averageCycleLengthDays: lengths.length ? Math.round(mean(lengths) * 10) / 10 : cycleLengthIsDefault ? 28 : null,
+    cycleLengthIsDefault,
     shortestCycleDays: lengths.length ? Math.min(...lengths) : null,
     longestCycleDays: lengths.length ? Math.max(...lengths) : null,
     variationDays: lengths.length >= 2 ? Math.max(...lengths) - Math.min(...lengths) : null,
-    averagePeriodDays: periods.length ? Math.round(mean(periods) * 10) / 10 : null,
+    averagePeriodDays: periods.length ? Math.round(mean(periods) * 10) / 10 : periodLengthIsDefault ? 5 : null,
+    periodLengthIsDefault,
     observations: [],
     estimate: null,
-    sufficientData: lengths.length >= 2,
+    sufficientData: lengths.length >= 1 || serializedAsc.length === 1,
   };
 
   if (lengths.length >= 2) {
@@ -132,15 +136,18 @@ export function computeStats(serializedAsc) {
     }
   }
 
-  if (lengths.length >= 3 && last) {
+  if ((lengths.length >= 1 || (serializedAsc.length === 1 && last)) && last) {
     const recent = lengths.slice(-6);
-    const avg = Math.round(mean(recent));
+    const fallback = recent.length === 0;
+    const avg = fallback ? 28 : Math.round(mean(recent));
     stats.estimate = {
       isEstimate: true,
       nextPeriodStartDate: toDay(addDays(parseDay(last.startDate), avg)),
-      earliestDate: toDay(addDays(parseDay(last.startDate), Math.min(...recent))),
-      latestDate: toDay(addDays(parseDay(last.startDate), Math.max(...recent))),
+      earliestDate: toDay(addDays(parseDay(last.startDate), fallback ? avg : Math.min(...recent))),
+      latestDate: toDay(addDays(parseDay(last.startDate), fallback ? avg : Math.max(...recent))),
       basedOnCycles: recent.length,
+      variabilityDays: fallback || recent.length < 2 ? 0 : Math.ceil((Math.max(...recent) - Math.min(...recent)) / 2),
+      confidence: fallback ? 'low' : recent.length < 2 ? 'moderate' : (Math.max(...recent) - Math.min(...recent)) >= 8 ? 'low' : (Math.max(...recent) - Math.min(...recent)) >= 5 ? 'moderate' : 'high',
       caveat:
         'This is a rough estimate from your own past entries. Cycles can vary, so it may be inaccurate. It does not indicate ovulation, fertility or any medical condition.',
     };

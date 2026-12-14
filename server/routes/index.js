@@ -29,6 +29,7 @@ router.delete('/users/me', authLimiter, requireAuth, validate({ body: V.deleteAc
 router.use('/cycles', requireAuth);
 router.get('/cycles', validate({ query: V.cycleQuery }), tracking.listCycles);
 router.post('/cycles', validate({ body: V.cycleBody }), tracking.createCycle);
+router.post('/cycles/toggle-day', validate({ body: V.cycleDayBody }), tracking.toggleCycleDayHandler);
 // Phase/calendar endpoints must precede /cycles/:id so "calendar"/"phases"
 // are not parsed as ids.
 router.get('/cycles/phases', tracking.getPhases);

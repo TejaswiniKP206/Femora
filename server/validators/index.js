@@ -90,6 +90,7 @@ export const cycleBody = z.object({
   notes: optionalText(1000),
 });
 export const cycleUpdateBody = cycleBody.partial();
+export const cycleDayBody = z.object({ date: dayString });
 export const cycleQuery = z.object({ from: dayString.optional(), to: dayString.optional(), page, limit: limit(50, 200) });
 
 // ---------- symptoms ----------

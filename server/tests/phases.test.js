@@ -124,36 +124,48 @@ describe('computePhaseModel', () => {
     expect(model.uncertainty).toBe('high');
     expect(model.fertility.available).toBe(true);
     expect(model.fertility.uncertainty).toBe('high');
+    expect(model.nextPeriod.confidence).toBe('low');
+    expect(model.nextPeriod.earliestDate).toBe('2025-05-11');
+    expect(model.nextPeriod.latestDate).toBe('2025-06-19');
     expect(model.currentPhase.phase).toBe('follicular');
   });
 
-  it('reports insufficient data instead of fabricating estimates', () => {
+  it('uses a measured cycle to estimate with a clear variability window', () => {
     const rows = mkRows([
       ['2025-04-03', '2025-04-07'],
       ['2025-05-01', '2025-05-05'],
     ]);
     const model = computePhaseModel(rows, '2025-05-08');
     expect(model.measuredCycles).toBe(1);
-    expect(model.sufficientData).toBe(false);
-    expect(model.nextPeriod).toBeNull();
-    // Raw average of recorded lengths is descriptive; predictions stay locked to >= 3 measured cycles.
+    expect(model.sufficientData).toBe(true);
+    expect(model.nextPeriod.startDate).toBe('2025-05-29');
+    expect(model.fertility.available).toBe(true);
+    expect(model.currentPhase.phase).toBe('follicular');
+  });
+
+  it('uses a low-confidence 28-day/5-day fallback for one recorded period', () => {
+    const model = computePhaseModel(mkRows([['2025-05-01', '2025-05-05']]), '2025-05-08');
     expect(model.averageCycleLengthDays).toBe(28);
+    expect(model.averagePeriodDays).toBe(5);
+    expect(model.nextPeriod.startDate).toBe('2025-05-29');
+    expect(model.nextPeriod.confidence).toBe('low');
+    expect(model.predictedPeriods.length).toBeGreaterThanOrEqual(12);
+    expect(model.fertility.available).toBe(true);
+  });
+
+  it('does not make predictions when there are no recorded periods', () => {
+    const model = computePhaseModel([], '2025-05-08');
+    expect(model.nextPeriod).toBeNull();
+    expect(model.predictedPeriods).toEqual([]);
     expect(model.fertility.available).toBe(false);
-    expect(model.fertility.insufficientMessage).toBe(FERTILITY_INSUFFICIENT_MESSAGE);
-    expect(model.fertility.ovulationDate).toBeNull();
-    const statuses = Object.fromEntries(model.phases.map((p) => [p.key, p.status]));
-    expect(statuses.menstruation).toBe('recorded');
-    expect(statuses.follicular).toBe('unavailable');
-    expect(statuses.ovulation).toBe('unavailable');
-    expect(statuses.luteal).toBe('unavailable');
-    expect(model.currentPhase.phase).toBeNull();
-    expect(model.currentPhase.cycleDay).toBe(8);
+    expect(phaseForDate(model, '2026-05-08').phase).toBeNull();
   });
 
   it('handles a single incomplete ongoing period', () => {
     const rows = mkRows([['2025-05-06']]);
     const model = computePhaseModel(rows, '2025-05-09');
-    expect(model.sufficientData).toBe(false);
+    expect(model.sufficientData).toBe(true);
+    expect(model.nextPeriod.confidence).toBe('low');
     expect(model.currentCycle.isOngoing).toBe(true);
     expect(model.currentPhase.phase).toBe('menstruation');
     expect(model.currentPhase.isRecordedMenstruation).toBe(true);
@@ -266,14 +278,25 @@ describe('buildCalendarMonth', () => {
     expect(buildCalendarMonth(model, 2025, 0)).toHaveLength(31); // January
   });
 
-  it('projects future cycles as estimated (not recorded) menstruation', () => {
+  it('renders future cycles as dotted-style predicted (not recorded) menstruation', () => {
     const model = computePhaseModel(REGULAR_28, '2025-05-08');
     const days = buildCalendarMonth(model, 2025, 5); // June 2025
     const may29Cycle = days.find((d) => d.date === '2025-06-01');
     expect(may29Cycle.phase).toBe('menstruation'); // projected cycle starting 2025-05-29
     expect(may29Cycle.isEstimate).toBe(true);
+    expect(may29Cycle.isPredicted).toBe(true);
+    expect(may29Cycle.status).toBe('predicted');
     expect(may29Cycle.isRecordedMenstruation).toBe(false);
     expect(days.find((d) => d.date === '2025-06-12').isOvulationDay).toBe(true);
+  });
+
+  it('renders future period days and phases in months well beyond recorded history', () => {
+    const model = computePhaseModel(REGULAR_28, '2025-05-08');
+    const december = buildCalendarMonth(model, 2025, 11);
+    expect(december.some((day) => day.status === 'predicted' && day.phase === 'menstruation')).toBe(true);
+    expect(december.some((day) => day.status === 'predicted' && day.phase === 'follicular')).toBe(true);
+    expect(model.predictedPeriods.length).toBeGreaterThanOrEqual(12);
+    expect(model.predictedPeriods[0].confidence).toBe('high');
   });
 
   it('shows unknown phases before the first recorded period', () => {
